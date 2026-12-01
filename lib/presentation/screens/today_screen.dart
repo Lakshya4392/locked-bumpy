@@ -1,17 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../content/content_loader.dart';
-import '../../core/constants/app_constants.dart';
 import '../../core/theme/palette.dart';
 import '../../domain/models/app_state.dart';
-import '../../domain/models/content_record.dart';
-import '../../domain/models/need.dart';
-import '../sheets/closet_sheet.dart';
-import '../widgets/need_icon_badge.dart';
+import '../../domain/models/care_models.dart';
+import '../sheets/care_sheets.dart';
+import '../widgets/ghost_speech_bubble.dart';
+import '../widgets/halloween_stickers.dart';
 import '../widgets/nursery_stage.dart';
 import '../widgets/spring_tap.dart';
-import '../widgets/staggered_fade_slide.dart';
 
-/// Today tab — clean, clutter-free Nursery Hero + baby quote + 3 airy check-in row cards.
+/// Main Home Hub — Cozy Nursery Room Stage with smooth animated speech bubble
+/// + custom vector reaction icons floating above the baby, and 3 dock cards.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.state});
 
@@ -27,32 +26,16 @@ class _TodayScreenState extends State<TodayScreen>
   late Animation<double> _hopAnimation;
   late AnimationController _wiggleController;
   late Animation<double> _wiggleAnimation;
-
-  List<ContentRecord>? _records;
-  bool _hopping = false;
-  int? _nudgeIndex;
-  bool _showLove = false;
-
-  static const List<String> _everydayNudges = [
-    "Mommy, don't forget your prenatal vitamin today!",
-    'Mommy, take a cozy sip of water for both of us.',
-    "I'm stretching in here — rest your feet a bit, Mommy!",
-    'Mommy, remember your medicine & a gentle snack today.',
-    'You are doing great, Mommy. I love hanging out with you!',
-  ];
-
-  static const List<String> _halloweenNudges = [
-    "Mommy, don't forget your magic vitamin potion today!",
-    'Boo! Just checking if Mommy sipped her water.',
-    'Resting my tiny bones — take a cozy break, Mommy!',
-    'Mommy, keep an eye on your medicine & treats today!',
-    'Even tiny spooky babies need extra cuddles, Mommy!',
-  ];
+  late AnimationController _reactionController;
+  late Animation<double> _reactionProgress;
+  bool _showSparkle = false;
+  Timer? _sparkleTimer;
 
   @override
   void initState() {
     super.initState();
     widget.state.addListener(_onStateChanged);
+
     _hopController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
@@ -61,13 +44,13 @@ class _TodayScreenState extends State<TodayScreen>
       TweenSequenceItem(
         tween: Tween<double>(
           begin: 0,
-          end: -16,
+          end: -18,
         ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 50,
       ),
       TweenSequenceItem(
         tween: Tween<double>(
-          begin: -16,
+          begin: -18,
           end: 0,
         ).chain(CurveTween(curve: Curves.bounceOut)),
         weight: 50,
@@ -87,12 +70,14 @@ class _TodayScreenState extends State<TodayScreen>
       CurvedAnimation(parent: _wiggleController, curve: Curves.easeInOut),
     );
 
-    _loadRecords();
-  }
-
-  Future<void> _loadRecords() async {
-    final records = await ContentLoader.load('assets/content/today_lines.json');
-    if (mounted) setState(() => _records = records);
+    _reactionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
+    _reactionProgress = CurvedAnimation(
+      parent: _reactionController,
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _onStateChanged() {
@@ -101,410 +86,503 @@ class _TodayScreenState extends State<TodayScreen>
 
   @override
   void dispose() {
+    _sparkleTimer?.cancel();
     widget.state.removeListener(_onStateChanged);
     _hopController.dispose();
     _wiggleController.dispose();
+    _reactionController.dispose();
     super.dispose();
   }
 
-  Future<void> _playBabyAntic({bool cycleNudge = false}) async {
-    if (cycleNudge && mounted) {
-      setState(() {
-        _nudgeIndex = ((_nudgeIndex ?? -1) + 1) % _everydayNudges.length;
-        _showLove = true;
-      });
-    }
-    if (_hopping) return;
-    _hopping = true;
+  Future<void> _celebrateBaby() async {
+    if (!mounted) return;
+    _sparkleTimer?.cancel();
+    setState(() => _showSparkle = true);
+    _sparkleTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted) setState(() => _showSparkle = false);
+    });
+    _reactionController.forward(from: 0);
     await Future.wait([
       _hopController.forward(from: 0),
       _wiggleController.forward(from: 0),
     ]);
-    _hopping = false;
-    if (mounted && _showLove) {
-      setState(() => _showLove = false);
-    }
   }
-
-  Future<void> _onCheckIn(String id) async {
-    final wasChecked = widget.state.isChecked(id);
-    await widget.state.toggleCheckIn(id);
-    if (mounted) {
-      setState(() {
-        _nudgeIndex = null;
-      });
-    }
-
-    if (!wasChecked) {
-      await _playBabyAntic();
-    }
-  }
-
-  // ── Line & expression resolution ──────────────────────────────────────────
-
-  String _babyLine(
-    MaternalNeed need,
-    bool needTicked,
-    bool allDone,
-    AppPalette palette,
-  ) {
-    if (allDone) return _goodbye(palette);
-    final category = needTicked ? 'thank_you' : 'greeting';
-    final mode = palette.isHalloween ? 'halloween' : 'everyday';
-    if (_records != null) {
-      final r = ContentLoader.find(
-        records: _records!,
-        need: need.needName,
-        category: category,
-        mode: mode,
-      );
-      if (r != null) return r.text;
-    }
-    return needTicked ? 'Thank you!' : need.foodHint;
-  }
-
-  String _goodbye(AppPalette palette) {
-    if (_records != null) {
-      final r = ContentLoader.find(
-        records: _records!,
-        need: 'ALL',
-        category: 'goodbye',
-        mode: palette.isHalloween ? 'halloween' : 'everyday',
-      );
-      if (r != null) return r.text;
-    }
-    return "That's us for today.";
-  }
-
-  String _babyExpression(bool needTicked, bool allDone) {
-    if (allDone) return 'big-smile';
-    if (needTicked) return 'delighted';
-    return 'calm';
-  }
-
-  String _titleCaseNeed(MaternalNeed need) =>
-      need.needName[0] + need.needName.substring(1).toLowerCase();
-
-  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final state = widget.state;
-    final need = state.todayNeed;
-    final avatarNeed = state.costumeOverride ?? need;
-    final thirdNeed = state.thirdCheckIn;
-    final needTicked = state.isChecked(AppConstants.checkInNeed);
-    final waterTicked = state.isChecked(AppConstants.checkInWater);
-    final vitaminTicked = state.isChecked(AppConstants.checkInVitamin);
-    final allDone = state.allChecked;
-    final nudges = palette.isHalloween ? _halloweenNudges : _everydayNudges;
-    final babyLine = _nudgeIndex != null
-        ? nudges[_nudgeIndex!]
-        : _babyLine(need, needTicked, allDone, palette);
+    final isHalloween = palette.isHalloween;
+    final charState = state.characterState;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+    final careLabel = isHalloween ? 'Potions' : 'Care & Meds';
+    final kickLabel = state.isNewMom
+        ? 'Boop'
+        : (isHalloween ? 'Trick or Kick' : 'Baby Kicks');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Separate Open Nursery Stage + Bumpy (tap Bumpy for playful reminders)
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(
-                    alpha: palette.isHalloween ? 0.34 : 0.06,
-                  ),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
+          // ── Center Stage (Nursery Room + Smooth Expanding Speech Bubble) ─
+          Expanded(
             child: GestureDetector(
-              onTap: () => _playBabyAntic(cycleNudge: true),
-              child: NurseryStage(
-                need: avatarNeed,
-                tone: state.babyTone,
-                expression: _babyExpression(needTicked, allDone),
-                hopAnimation: _hopAnimation,
-                wiggleAnimation: _wiggleAnimation,
-                showSparkle: needTicked || allDone || _showLove,
-                height: 288,
-                avatarSize: 230,
-                borderRadius: BorderRadius.circular(28),
-                topLeftBadge: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.paper.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+              onTap: _celebrateBaby,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final stageHeight = constraints.maxHeight;
+                  final avatarSize = (stageHeight * 0.44).clamp(145.0, 200.0);
+                  final babyBottom = switch (state.roomIndex % 3) {
+                    0 => stageHeight * 0.13,
+                    1 => stageHeight * 0.04,
+                    _ => stageHeight * 0.06,
+                  };
+
+                  return Stack(
+                    alignment: Alignment.center,
                     children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: need.color,
-                          shape: BoxShape.circle,
+                      NurseryStage(
+                        need: state.activePoseNeed,
+                        tone: state.babyTone,
+                        height: stageHeight,
+                        avatarSize: avatarSize,
+                        hopAnimation: _hopAnimation,
+                        wiggleAnimation: _wiggleAnimation,
+                        roomIndex: state.roomIndex,
+                        showSparkle:
+                            _showSparkle ||
+                            (state.medsTotalCount > 0 &&
+                                state.medsTakenCount == state.medsTotalCount),
+                      ),
+
+                      // Custom Vector Floating Reaction Icons (Hearts & Sparkles)
+                      Positioned(
+                        bottom: avatarSize * 0.72,
+                        child: IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: _reactionProgress,
+                            builder: (_, _) {
+                              if (_reactionController.isDismissed) {
+                                return const SizedBox.shrink();
+                              }
+                              return CustomPaint(
+                                size: const Size(180, 90),
+                                painter: _ReactionVectorPainter(
+                                  progress: _reactionProgress.value,
+                                  accentColor: palette.accent,
+                                  heartColor: const Color(0xFFF0758A),
+                                  isSleepy:
+                                      charState == BabyCharacterState.sleepy,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        need.tag(palette),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: palette.ink,
-                          letterSpacing: 0.4,
+
+                      // Mode-aware Ghostly Wisp (Halloween) / Clean Bubble (Everyday)
+                      Positioned(
+                        left: 18,
+                        right: 18,
+                        bottom: babyBottom + avatarSize + 6,
+                        child: GestureDetector(
+                          onTap: state.hasNvidiaApiKey
+                              ? () => state.refreshAiThought()
+                              : null,
+                          child: GhostSpeechBubble(
+                            text: state.aiLoading
+                                ? 'Thinking of something sweet...'
+                                : state.heroSpeechBubble,
+                            highlight: state.demoAlertActive,
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                topRightBadge: GestureDetector(
-                  onTap: () => ClosetSheet.show(context, state),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.paper.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.checkroom_rounded,
-                          size: 13,
-                          color: palette.accent,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          palette.isHalloween ? 'Costumes' : 'Outfits',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
-          const SizedBox(height: 10),
 
-          // ── Separate Baby Speech Pill (tap for another Mommy reminder) ──
-          GestureDetector(
-            onTap: () => _playBabyAntic(cycleNudge: true),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-              decoration: BoxDecoration(
-                color: Color.alphaBlend(
-                  need.color.withValues(
-                    alpha: palette.isHalloween ? 0.16 : 0.09,
-                  ),
-                  palette.paper,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: palette.isHalloween ? 0.22 : 0.03,
-                    ),
-                    blurRadius: 12,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      child: Text(
-                        babyLine,
-                        key: ValueKey(babyLine),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: palette.ink,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    _showLove
-                        ? Icons.favorite_rounded
-                        : Icons.chat_bubble_outline_rounded,
-                    size: 15,
-                    color: palette.accent.withValues(alpha: 0.8),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // ── 3 Clean Borderless Row Check-In Cards (Title-only + Big Icon) ─
-          StaggeredFadeSlide(
-            index: 1,
-            child: _CheckInRowCard(
-              title: _titleCaseNeed(need),
-              need: need,
-              isTicked: needTicked,
-              palette: palette,
-              onTap: () => _onCheckIn(AppConstants.checkInNeed),
-            ),
+          // ── Bottom Action Dock (Tinted Cards, Progress Bar, Two-Tone Art) ─
+          Row(
+            children: [
+              Expanded(
+                child: _DockCard(
+                  palette: palette,
+                  kind: _DockKind.care,
+                  stat: state.waterCount >= state.waterGoal
+                      ? '${state.waterCount} gls'
+                      : '${state.waterCount}/${state.waterGoal}',
+                  title: careLabel,
+                  accentColor: AppPalette.needWater,
+                  progress: (state.waterCount / state.waterGoal).clamp(0.0, 1.0),
+                  onTap: () => PotionsSheet.show(
+                    context,
+                    state,
+                    onCelebrate: _celebrateBaby,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _DockCard(
+                  palette: palette,
+                  kind: _DockKind.kicks,
+                  stat: '${state.kickCount}',
+                  title: kickLabel,
+                  accentColor: isHalloween
+                      ? palette.accent
+                      : AppPalette.needIron,
+                  progress: (state.kickCount / 10).clamp(0.0, 1.0),
+                  onTap: () => TrickOrKickSheet.show(
+                    context,
+                    state,
+                    onCelebrate: _celebrateBaby,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _DockCard(
+                  palette: palette,
+                  kind: _DockKind.mood,
+                  stat: state.currentMood?.label ?? 'Calm',
+                  title: 'Mood',
+                  accentColor: AppPalette.needRest,
+                  progress: state.currentMood != null ? 1.0 : 0.25,
+                  onTap: () => MoodCravingSheet.show(
+                    context,
+                    state,
+                    onCelebrate: _celebrateBaby,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          StaggeredFadeSlide(
-            index: 2,
-            child: _CheckInRowCard(
-              title: 'Water',
-              need: MaternalNeed.water,
-              isTicked: waterTicked,
-              palette: palette,
-              onTap: () => _onCheckIn(AppConstants.checkInWater),
-            ),
-          ),
-          const SizedBox(height: 10),
-          StaggeredFadeSlide(
-            index: 3,
-            child: _CheckInRowCard(
-              title: thirdNeed == MaternalNeed.rest
-                  ? 'Rest'
-                  : 'Prenatal Vitamin',
-              need: thirdNeed == MaternalNeed.rest
-                  ? MaternalNeed.rest
-                  : MaternalNeed.vitamin,
-              isTicked: vitaminTicked,
-              palette: palette,
-              onTap: () => _onCheckIn(AppConstants.checkInVitamin),
-            ),
-          ),
-          const SizedBox(height: 8),
         ],
       ),
     );
   }
 }
 
-// ── Clean Borderless Check-In Row Card (Big Icon + Title Only) ─────────────
+/// Custom vector painter for floating heart & sparkle reaction icons.
+class _ReactionVectorPainter extends CustomPainter {
+  const _ReactionVectorPainter({
+    required this.progress,
+    required this.accentColor,
+    required this.heartColor,
+    required this.isSleepy,
+  });
 
-class _CheckInRowCard extends StatelessWidget {
-  const _CheckInRowCard({
-    required this.title,
-    required this.need,
-    required this.isTicked,
+  final double progress;
+  final Color accentColor;
+  final Color heartColor;
+  final bool isSleepy;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final opacity = (1.0 - progress).clamp(0.0, 1.0);
+    final rise = progress * 46;
+
+    // Left floating vector heart
+    _drawHeart(
+      canvas,
+      Offset(size.width * 0.28, size.height * 0.78 - rise),
+      9 * (0.6 + 0.4 * (1 - progress)),
+      heartColor.withValues(alpha: opacity),
+    );
+
+    // Right floating vector 4-point sparkle
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.72, size.height * 0.70 - rise * 1.15),
+      10 * (0.6 + 0.4 * (1 - progress)),
+      accentColor.withValues(alpha: opacity),
+    );
+
+    // Center mini sparkle
+    _drawSparkle(
+      canvas,
+      Offset(size.width * 0.50, size.height * 0.55 - rise * 1.3),
+      7 * (0.7 + 0.3 * (1 - progress)),
+      (isSleepy ? AppPalette.needRest : accentColor).withValues(alpha: opacity),
+    );
+  }
+
+  void _drawHeart(Canvas canvas, Offset c, double r, Color color) {
+    final path = Path()
+      ..moveTo(c.dx, c.dy + r * 0.65)
+      ..cubicTo(
+        c.dx - r * 1.3,
+        c.dy - r * 0.2,
+        c.dx - r * 0.6,
+        c.dy - r * 1.1,
+        c.dx,
+        c.dy - r * 0.3,
+      )
+      ..cubicTo(
+        c.dx + r * 0.6,
+        c.dy - r * 1.1,
+        c.dx + r * 1.3,
+        c.dy - r * 0.2,
+        c.dx,
+        c.dy + r * 0.65,
+      );
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  void _drawSparkle(Canvas canvas, Offset c, double r, Color color) {
+    final path = Path()
+      ..moveTo(c.dx, c.dy - r)
+      ..quadraticBezierTo(c.dx, c.dy, c.dx + r, c.dy)
+      ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy + r)
+      ..quadraticBezierTo(c.dx, c.dy, c.dx - r, c.dy)
+      ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy - r)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_ReactionVectorPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+enum _DockKind { care, kicks, mood }
+
+class _DockCard extends StatelessWidget {
+  const _DockCard({
     required this.palette,
+    required this.kind,
+    required this.stat,
+    required this.title,
+    required this.accentColor,
+    required this.progress,
     required this.onTap,
   });
 
-  final String title;
-  final MaternalNeed need;
-  final bool isTicked;
   final AppPalette palette;
+  final _DockKind kind;
+  final String stat;
+  final String title;
+  final Color accentColor;
+  final double progress;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = Color.alphaBlend(
-      need.color.withValues(
-        alpha: isTicked
-            ? (palette.isHalloween ? 0.20 : 0.12)
-            : (palette.isHalloween ? 0.06 : 0.045),
-      ),
-      palette.paper,
-    );
-
-    return Semantics(
-      label: title,
-      checked: isTicked,
-      button: true,
-      child: SpringTap(
-        onTap: onTap,
+    return SpringTap(
+      pressedScale: 0.96,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
         child: Container(
+          height: 94,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                palette.paper.withValues(alpha: 0.98),
+                Color.lerp(
+                  palette.paper,
+                  accentColor,
+                  palette.isHalloween ? 0.22 : 0.14,
+                )!,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: palette.isHalloween
+                ? Border.all(
+                    color: accentColor.withValues(alpha: 0.32),
+                    width: 1.1,
+                  )
+                : null,
             boxShadow: [
               BoxShadow(
-                color: isTicked && palette.isHalloween
-                    ? need.color.withValues(alpha: 0.28)
-                    : Colors.black.withValues(
-                        alpha: palette.isHalloween ? 0.25 : 0.04,
-                      ),
-                blurRadius: isTicked && palette.isHalloween ? 18 : 16,
-                offset: const Offset(0, 4),
+                color: accentColor.withValues(
+                  alpha: palette.isHalloween ? 0.20 : 0.12,
+                ),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
-          child: Material(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 68),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    NeedIconBadge(need: need, size: 46, isCompleted: isTicked),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: palette.ink,
-                        ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23),
+            child: Stack(
+              children: [
+                if (palette.isHalloween)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CustomPaint(
+                        painter: SpiderWebCornerPainter(topLeft: true),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: isTicked ? palette.accent : palette.paperRaised,
-                        shape: BoxShape.circle,
+                  ),
+              // Two-tone custom vector illustration on bottom-right
+              Positioned(
+                right: -2,
+                bottom: 2,
+                width: 56,
+                height: 56,
+                child: CustomPaint(
+                  painter: _DockIllustrationPainter(
+                    kind: kind,
+                    color: accentColor.withValues(
+                      alpha: palette.isHalloween ? 0.38 : 0.28,
+                    ),
+                  ),
+                ),
+              ),
+              // Accent dot + Big Stat on Top + Clean Title at Bottom
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.inkSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: Tween<double>(begin: 0.85, end: 1.0)
+                            .animate(anim),
+                        child: FadeTransition(opacity: anim, child: child),
                       ),
-                      child: isTicked
-                          ? Icon(
-                              palette.isHalloween
-                                  ? Icons.auto_awesome_rounded
-                                  : Icons.check_rounded,
-                              size: 17,
-                              color: palette.accentText,
-                            )
-                          : null,
+                      child: SizedBox(
+                        key: ValueKey(stat),
+                        width: double.infinity,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            stat,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: palette.ink,
+                              height: 1.05,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
+          ),
           ),
         ),
       ),
     );
   }
+}
+
+class _DockIllustrationPainter extends CustomPainter {
+  const _DockIllustrationPainter({required this.kind, required this.color});
+
+  final _DockKind kind;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    switch (kind) {
+      case _DockKind.care:
+        // Soft water droplet silhouette
+        final drop = Path()
+          ..moveTo(size.width * 0.52, size.height * 0.12)
+          ..cubicTo(
+            size.width * 0.85,
+            size.height * 0.48,
+            size.width * 0.82,
+            size.height * 0.85,
+            size.width * 0.52,
+            size.height * 0.88,
+          )
+          ..cubicTo(
+            size.width * 0.22,
+            size.height * 0.85,
+            size.width * 0.19,
+            size.height * 0.48,
+            size.width * 0.52,
+            size.height * 0.12,
+          );
+        canvas.drawPath(drop, paint);
+      case _DockKind.kicks:
+        // Soft baby footprint / twin ovals
+        canvas.save();
+        canvas.translate(size.width * 0.5, size.height * 0.55);
+        canvas.rotate(-0.3);
+        canvas.drawOval(
+          const Rect.fromLTWH(-10, -14, 18, 28),
+          paint,
+        );
+        canvas.drawCircle(const Offset(-7, -19), 3.2, paint);
+        canvas.drawCircle(const Offset(0, -21), 3.4, paint);
+        canvas.drawCircle(const Offset(7, -18), 3.0, paint);
+        canvas.restore();
+      case _DockKind.mood:
+        // Soft floating heart / cloud
+        final c = Offset(size.width * 0.5, size.height * 0.55);
+        const r = 16.0;
+        final heart = Path()
+          ..moveTo(c.dx, c.dy + r * 0.7)
+          ..cubicTo(
+            c.dx - r * 1.35,
+            c.dy - r * 0.2,
+            c.dx - r * 0.65,
+            c.dy - r * 1.15,
+            c.dx,
+            c.dy - r * 0.3,
+          )
+          ..cubicTo(
+            c.dx + r * 0.65,
+            c.dy - r * 1.15,
+            c.dx + r * 1.35,
+            c.dy - r * 0.2,
+            c.dx,
+            c.dy + r * 0.7,
+          );
+        canvas.drawPath(heart, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DockIllustrationPainter oldDelegate) =>
+      oldDelegate.kind != kind || oldDelegate.color != color;
 }

@@ -50,15 +50,21 @@ class _SpringTapState extends State<SpringTap>
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final tappable = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      child: widget.child,
+    );
+
     if (disableAnimations || widget.onTap == null) {
-      return widget.child;
+      return tappable;
     }
 
     return Listener(
       onPointerDown: (_) => _controller.forward(),
       onPointerUp: (_) => _controller.reverse(),
       onPointerCancel: (_) => _controller.reverse(),
-      child: ScaleTransition(scale: _scale, child: widget.child),
+      child: ScaleTransition(scale: _scale, child: tappable),
     );
   }
 }

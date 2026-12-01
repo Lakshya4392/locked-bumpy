@@ -111,6 +111,7 @@ class _BabyAvatarState extends State<BabyAvatar>
           width: widget.size,
           height: widget.size,
           fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
           gaplessPlayback: true,
           errorBuilder: (_, _, _) => Center(
             child: Text(

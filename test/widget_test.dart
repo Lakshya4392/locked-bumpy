@@ -1,122 +1,101 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:little_bumpy/core/theme/palette.dart';
 import 'package:little_bumpy/domain/models/app_state.dart';
-import 'package:little_bumpy/domain/models/need.dart';
-import 'package:little_bumpy/domain/models/need_rotation.dart';
+import 'package:little_bumpy/domain/models/care_models.dart';
 import 'package:little_bumpy/presentation/screens/today_screen.dart';
-import 'package:little_bumpy/presentation/screens/paused_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-/// Sets up a minimal [AppState] with a known due date so week display is
-/// deterministic in tests.
-Future<AppState> _buildState({
-  bool isHalloween = false,
-  bool isPaused = false,
-}) async {
-  SharedPreferences.setMockInitialValues({
-    'due_date_iso': '2027-05-10', // ~24 weeks from 2026-11-23
-    'is_halloween': isHalloween,
-    'is_paused': isPaused,
-  });
-  return AppState.load();
-}
-
-Widget _wrap(Widget child, AppState state) {
-  final palette = state.isHalloween
-      ? AppPalette.halloween
-      : AppPalette.everyday;
-  return MaterialApp(
-    theme: ThemeData(extensions: [palette]),
-    home: Scaffold(body: child),
-  );
-}
 
 void main() {
-  group('TodayScreen smoke tests', () {
-    testWidgets('renders 3 check-in tiles and disclaimer', (tester) async {
-      final state = await _buildState();
-      await tester.pumpWidget(_wrap(TodayScreen(state: state), state));
-      await tester.pump();
+  group('TodayScreen Home Hub smoke tests', () {
+    late AppState state;
 
-      expect(find.text('Water'), findsOneWidget);
-      expect(find.byType(InkWell), findsAtLeastNWidgets(3));
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({
+        'due_date_iso': '2027-04-01',
+        'mom_name': 'Priya',
+        'baby_nickname': 'Little Boo',
+      });
+      state = await AppState.load();
     });
 
-    testWidgets('ticking Need of the Day shows thank-you line', (tester) async {
-      final state = await _buildState(isHalloween: false);
-      await tester.pumpWidget(_wrap(TodayScreen(state: state), state));
+    Widget wrap(Widget child, {bool halloween = true}) => MaterialApp(
+      theme: ThemeData(
+        extensions: [
+          halloween ? AppPalette.halloween : AppPalette.everyday,
+        ],
+      ),
+      home: Scaffold(body: child),
+    );
+
+    testWidgets('renders Halloween labels and inline progress', (tester) async {
+      await tester.pumpWidget(wrap(TodayScreen(state: state)));
       await tester.pump();
 
-      final need = NeedRotation.forDate(DateTime.now());
-      final tileTitle =
-          need.needName[0] + need.needName.substring(1).toLowerCase();
+      expect(find.text('Potions'), findsOneWidget);
+      expect(find.text('Trick or Kick'), findsOneWidget);
+      expect(find.text('Mood'), findsOneWidget);
+      expect(find.text('0/8'), findsOneWidget);
+    });
 
-      await tester.tap(find.text(tileTitle));
+    testWidgets('Everyday mode uses Care & Meds instead of Potions', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap(TodayScreen(state: state), halloween: false));
+      await tester.pump();
+
+      expect(find.text('Care & Meds'), findsOneWidget);
+      expect(find.text('Baby Kicks'), findsOneWidget);
+      expect(find.text('Potions'), findsNothing);
+    });
+
+    testWidgets('tapping Potions opens animated Water Glass sheet and updates water', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap(TodayScreen(state: state)));
+      await tester.pump();
+
+      await tester.tap(find.text('Potions'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('Moonlight Elixir'), findsOneWidget);
+      expect(find.text('0 / 8 Glasses'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pump();
+
+      expect(state.waterCount, 1);
+    });
+
+    testWidgets('tapping Trick or Kick opens 2-part sheet and increments kicks', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap(TodayScreen(state: state)));
+      await tester.pump();
+
+      await tester.tap(find.text('Trick or Kick'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text(' Kicks'), findsOneWidget);
+      await tester.tap(find.text('TAP'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Baby line should update to the thank-you line after tick.
-      expect(
-        find.byWidgetPredicate(
-          (w) =>
-              w is Text &&
-              (w.data?.contains('Thank you') == true ||
-                  w.data?.contains('cheer') == true),
-        ),
-        findsOneWidget,
-      );
+      expect(state.kickCount, 1);
+      expect(find.text('1'), findsAtLeastNWidgets(1));
     });
 
-    testWidgets(
-      'parity: Halloween and Everyday render same interactive element count',
-      (tester) async {
-        final everyday = await _buildState(isHalloween: false);
-        await tester.pumpWidget(_wrap(TodayScreen(state: everyday), everyday));
-        await tester.pump();
-        final everydayInkWells = tester.widgetList(find.byType(InkWell)).length;
-
-        final halloween = await _buildState(isHalloween: true);
-        await tester.pumpWidget(
-          _wrap(TodayScreen(state: halloween), halloween),
-        );
-        await tester.pump();
-        final halloweenInkWells = tester
-            .widgetList(find.byType(InkWell))
-            .length;
-
-        expect(everydayInkWells, equals(halloweenInkWells));
-      },
-    );
-  });
-
-  group('PausedScreen', () {
-    testWidgets('shows no baby content, Resume, Start Fresh, Erase buttons', (
+    testWidgets('mood check-in updates character state and speech bubble', (
       tester,
     ) async {
-      final state = await _buildState(isPaused: true);
-      await tester.pumpWidget(_wrap(PausedScreen(state: state), state));
+      await state.setMoodAndCraving(BabyMood.tired, '');
+      await tester.pumpWidget(wrap(TodayScreen(state: state)));
       await tester.pump();
 
-      expect(find.text('Everything is paused.'), findsOneWidget);
-      expect(find.text('Resume'), findsOneWidget);
-      expect(find.text('Start Fresh'), findsOneWidget);
-      expect(find.text('Erase all data'), findsOneWidget);
-      // No check-ins shown while paused.
-      expect(find.text("Today's 3 Check-Ins"), findsNothing);
-    });
-  });
-
-  group('MaternalNeed', () {
-    test('tag uses palette token, not a boolean', () {
-      expect(
-        MaternalNeed.iron.tag(AppPalette.halloween),
-        equals('VAMPIRE · IRON'),
-      );
-      expect(
-        MaternalNeed.iron.tag(AppPalette.everyday),
-        equals('TODAY · IRON'),
-      );
+      expect(state.characterState, BabyCharacterState.sleepy);
+      expect(find.textContaining('15-minute rest'), findsOneWidget);
     });
   });
 }

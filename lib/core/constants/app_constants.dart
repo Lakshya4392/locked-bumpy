@@ -28,6 +28,21 @@ class AppConstants {
   /// Comma-separated completed check-in IDs for today.
   static const String prefsCheckInIdsKey = 'checkin_ids';
 
+  // ── New Single-Hub Care Keys ────────────────────────────────────────────
+  static const String prefsMomNameKey = 'mom_name';
+  static const String prefsMomStageKey = 'mom_stage'; // 'expecting' | 'newMom'
+  static const String prefsBabyAgeMonthsKey = 'baby_age_months';
+  static const String prefsPotionsJsonKey = 'potions_json';
+  static const String prefsWaterGoalKey = 'water_goal';
+  static const String prefsWaterCountKey = 'water_count';
+  static const String prefsCareDateKey = 'care_date';
+  static const String prefsKickCountKey = 'kick_count';
+  static const String prefsLastKickIsoKey = 'last_kick_iso';
+  static const String prefsMoodKey = 'current_mood';
+  static const String prefsCravingKey = 'craving_text';
+  static const String prefsRoomIndexKey = 'room_index';
+  static const String prefsNvidiaApiKey = 'nvidia_api_key';
+
   // ── Gestational bounds ──────────────────────────────────────────────────
   static const int minWeek = 4;
   static const int maxWeek = 42;

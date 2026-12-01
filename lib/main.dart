@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 import 'core/theme/palette.dart';
 import 'domain/models/app_state.dart';
 import 'presentation/screens/first_run_screen.dart';
-import 'presentation/screens/guides_screen.dart';
 import 'presentation/screens/paused_screen.dart';
-import 'presentation/screens/settings_screen.dart';
-import 'presentation/screens/this_week_screen.dart';
 import 'presentation/screens/today_screen.dart';
-import 'presentation/widgets/app_nav_bar.dart';
 import 'presentation/widgets/top_bar.dart';
 
 void main() async {
@@ -74,7 +70,12 @@ class _LittleBumpyAppState extends State<LittleBumpyApp> {
                     ? FirstRunScreen(state: state)
                     : state.isPaused
                     ? PausedScreen(state: state)
-                    : _MainShell(state: state),
+                    : Column(
+                        children: [
+                          TopBar(state: state),
+                          Expanded(child: TodayScreen(state: state)),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -82,39 +83,4 @@ class _LittleBumpyAppState extends State<LittleBumpyApp> {
       ),
     );
   }
-}
-
-/// Three-tab shell shown when app is active and onboarding is complete.
-class _MainShell extends StatelessWidget {
-  const _MainShell({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        TopBar(state: state),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: KeyedSubtree(
-              key: ValueKey(state.currentTab),
-              child: _currentScreen(),
-            ),
-          ),
-        ),
-        AppNavBar(state: state),
-      ],
-    );
-  }
-
-  Widget _currentScreen() => switch (state.currentTab) {
-    0 => TodayScreen(state: state),
-    1 => ThisWeekScreen(state: state),
-    2 => const GuidesScreen(),
-    _ => SettingsScreen(state: state, isEmbedded: true),
-  };
 }

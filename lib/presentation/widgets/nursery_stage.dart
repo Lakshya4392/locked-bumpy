@@ -20,6 +20,7 @@ class NurseryStage extends StatelessWidget {
     this.topRightBadge,
     this.showSparkle = false,
     this.borderRadius,
+    this.roomIndex = 0,
   });
 
   final MaternalNeed need;
@@ -34,6 +35,27 @@ class NurseryStage extends StatelessWidget {
   final Widget? topRightBadge;
   final bool showSparkle;
   final BorderRadius? borderRadius;
+  final int roomIndex;
+
+  static double _babyBottomFor(int roomIndex, double height) {
+    return switch (roomIndex % 3) {
+      0 => height * 0.13,
+      1 => height * 0.04,
+      _ => height * 0.06,
+    };
+  }
+
+  static const List<String> _halloweenRooms = [
+    'assets/images/stage/halloween-room-1.jpg',
+    'assets/images/stage/halloween-room-2.jpg',
+    'assets/images/stage/halloween-room-3.jpg',
+  ];
+
+  static const List<String> _everydayRooms = [
+    'assets/images/stage/everyday-room-1.jpg',
+    'assets/images/stage/everyday-room-2.jpg',
+    'assets/images/stage/everyday-room-3.jpg',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -57,32 +79,87 @@ class NurseryStage extends StatelessWidget {
               ),
             ),
 
-            // Everyday or Halloween generated pastel nursery window backdrop
+            // Everyday or Halloween curated nursery room backdrop (full-bleed)
             Positioned.fill(
-              child: Image.asset(
-                palette.isHalloween
-                    ? 'assets/images/stage/pastel-halloween-stage.jpg'
-                    : 'assets/images/stage/pastel-everyday-stage.jpg',
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: SizedBox.expand(
+                  key: ValueKey('${palette.isHalloween}_$roomIndex'),
+                  child: Image.asset(
+                    palette.isHalloween
+                        ? _halloweenRooms[roomIndex % _halloweenRooms.length]
+                        : _everydayRooms[roomIndex % _everydayRooms.length],
+                    fit: BoxFit.cover,
+                    alignment: Alignment.bottomCenter,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
 
-            // Sparkle overlay on check-in celebration
-            if (showSparkle && palette.isHalloween)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.7,
-                    child: Image.asset(
-                      'assets/images/stage/costume-sparkle-cut.png',
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            // Soft dreamy mist over window center so speech bubble & baby pop cleanly
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.05),
+                      radius: 0.75,
+                      colors: [
+                        (palette.isHalloween
+                                ? const Color(0xFF281C3E)
+                                : const Color(0xFFFAF6F0))
+                            .withValues(alpha: 0.25),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                 ),
               ),
+            ),
+
+            // Soft top & bottom gradient feather so the stage merges smoothly into the background
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 36,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        palette.skyTop.withValues(alpha: 0.72),
+                        palette.skyTop.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 28,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        palette.skyBottom.withValues(alpha: 0.85),
+                        palette.skyBottom.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
             // Soft warm ambient glow behind baby so it blends into pastel window
             Positioned(
@@ -105,24 +182,24 @@ class NurseryStage extends StatelessWidget {
               ),
             ),
 
-            // Soft ground shadow aligned directly beneath baby's feet
+            // Soft ground shadow aligned directly beneath baby's feet on the rug
             Positioned(
-              bottom: 18,
+              bottom: _babyBottomFor(roomIndex, height) + 6,
               child: Container(
-                width: avatarSize * 0.44,
-                height: 11,
+                width: avatarSize * 0.46,
+                height: 12,
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(
-                    alpha: palette.isHalloween ? 0.28 : 0.07,
+                    alpha: palette.isHalloween ? 0.28 : 0.08,
                   ),
                   borderRadius: BorderRadius.circular(100),
                 ),
               ),
             ),
 
-            // Soft pastel Baby Paper-Doll seated directly on shadow
+            // Soft pastel Baby Paper-Doll seated naturally on the nursery rug
             Positioned(
-              bottom: -14,
+              bottom: _babyBottomFor(roomIndex, height),
               child: BabyAvatar(
                 need: need,
                 tone: tone,
@@ -340,3 +417,5 @@ class _StorybookStagePainter extends CustomPainter {
       oldDelegate.isHalloween != isHalloween ||
       oldDelegate.needColor != needColor;
 }
+
+/// Subtle continuously twinkling 4-point sparkles around the baby.
